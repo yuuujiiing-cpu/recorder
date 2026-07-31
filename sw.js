@@ -1,4 +1,4 @@
-const CACHE_NAME = 'recorder-v16';
+const CACHE_NAME = 'recorder-v19';
 const ASSETS = [
   '/',
   '/index.html',

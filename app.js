@@ -143,6 +143,8 @@ let pendingModalSubmit = null;
 let favoritesGroup = null;
 let batchMode = false;
 const selectedLinks = new Set();
+let todoBatchMode = false; // 待办批量管理模式（与收藏夹批量管理独立）
+const selectedTodos = new Set(); // 选中的待办 id
 let financeView = 'main'; // 'main' | 'favs' —— 理财知识页内部视图（与首页收藏夹无关）
 
 function navigate(view) {
@@ -245,6 +247,38 @@ function toggleTodo(id) {
 function deleteTodo(id) {
   state.todos = state.todos.filter(t => t.id !== id);
   saveState();
+  render();
+}
+
+function clearDoneTodos() {
+  const count = state.todos.filter(t => t.done).length;
+  if (count === 0) return;
+  state.todos = state.todos.filter(t => !t.done);
+  saveState();
+  render();
+}
+
+function deleteSelectedTodos() {
+  if (selectedTodos.size === 0) return;
+  state.todos = state.todos.filter(t => !selectedTodos.has(t.id));
+  selectedTodos.clear();
+  todoBatchMode = false;
+  saveState();
+  render();
+}
+
+function toggleTodoSelect(id) {
+  if (selectedTodos.has(id)) selectedTodos.delete(id);
+  else selectedTodos.add(id);
+  render();
+}
+
+function selectAllTodos() {
+  if (selectedTodos.size === state.todos.length) {
+    selectedTodos.clear();
+  } else {
+    state.todos.forEach(t => selectedTodos.add(t.id));
+  }
   render();
 }
 
@@ -752,14 +786,31 @@ function renderHome() {
       <div class="card">
         <div class="card-title-row">
           <span class="card-title">TO DO LIST</span>
-          <button class="add-btn" data-action="add-todo">${icon('plus')}</button>
+          <div style="display:flex;align-items:center;gap:6px">
+            ${todoBatchMode
+              ? `<button class="clear-done-btn" data-action="todo-select-all">${selectedTodos.size === state.todos.length && state.todos.length > 0 ? '取消全选' : '全选'}</button>
+                 <button class="clear-done-btn" data-action="todo-batch-exit">取消</button>`
+              : `<button class="clear-done-btn" data-action="todo-batch" style="display:${state.todos.length > 0 ? 'inline-flex' : 'none'}">管理</button>
+                 <button class="clear-done-btn" data-action="clear-done-todos" style="display:${state.todos.some(t => t.done) ? 'inline-flex' : 'none'}">清除已完成</button>
+                 <button class="add-btn" data-action="add-todo">${icon('plus')}</button>`
+            }
+          </div>
         </div>
-        ${state.todos.slice().sort((a, b) => a.done - b.done).map(t => `
-          <div class="todo-item">
-            <div class="todo-check ${t.done ? 'checked' : ''}" data-todo="${t.id}">${t.done ? icon('check') : ''}</div>
+        ${state.todos.length === 0 ? '<div style="padding:20px 0;text-align:center;color:var(--text-tertiary);font-size:14px">暂无待办</div>' : state.todos.slice().sort((a, b) => a.done - b.done).map(t => `
+          <div class="todo-item ${todoBatchMode && selectedTodos.has(t.id) ? 'batch-selected' : ''}">
+            ${todoBatchMode
+              ? `<div class="todo-check ${selectedTodos.has(t.id) ? 'checked' : ''}" data-todo-select="${t.id}">${selectedTodos.has(t.id) ? icon('check') : ''}</div>`
+              : `<div class="todo-check ${t.done ? 'checked' : ''}" data-todo="${t.id}">${t.done ? icon('check') : ''}</div>`
+            }
             <span class="todo-text ${t.done ? 'checked' : ''}">${escapeHtml(t.text)}</span>
           </div>
         `).join('')}
+        ${todoBatchMode ? `
+          <div class="todo-batch-bar">
+            <span style="font-size:13px;color:var(--text-secondary)">已选 ${selectedTodos.size} 项</span>
+            <button class="fav-batch-btn danger" data-action="todo-batch-delete" ${selectedTodos.size ? '' : 'disabled'}>删除选中</button>
+          </div>
+        ` : ''}
       </div>
 
       <div class="card">
@@ -851,32 +902,32 @@ function renderCycle() {
 }
 
 const FINANCE_DATA = {
-  featured: {
-    id: 'featured',
-    tag: '今日推荐',
-    title: '复利的力量：\n时间是最好的朋友',
-    desc: '每月定投1000元，年化收益8%，10年后你将拥有18万+的资产。理财不在于金额大小，而在于开始的早晚。',
-    meta: '5分钟阅读 · 投资入门'
-  },
   articles: [
-    { id: 1, title: '记账的三个原则', desc: '记全每笔收支、做好分类、定期复盘。坚持一个月，你就能看清钱去哪儿了，找到可优化的消费盲区，让花销花得明白。', meta: '约50字', icon: 'article' },
-    { id: 2, title: '指数基金定投', desc: '每月固定投入、不择时、长期持有。用最简单的策略平摊成本，分享市场长期增长，特别适合没时间盯盘的上班族。', meta: '约50字', icon: 'article2' },
-    { id: 3, title: '紧急备用金', desc: '先存够3-6个月生活费，放在随时可取的账户。它不追求高收益，只为应对失业、生病等突发状况，让你心里有底。', meta: '约50字', icon: 'clock' },
-    { id: 4, title: '复利思维', desc: '越早开始理财，时间带来的回报越惊人。哪怕每月只投几百元，坚持二三十年后，复利也可能帮你攒成可观资产。', meta: '约50字', icon: 'fund' },
-    { id: 5, title: '防冲动消费', desc: '下单前先等24小时，问自己「真的需要吗」。多数冲动经一夜冷静后会消失，省下的钱转投资本金更划算。', meta: '约50字', icon: 'stock' },
-    { id: 6, title: '资产配置入门', desc: '把资金分散到存款、基金、保险等，不把鸡蛋放一个篮子，降低单一风险，用组合平滑整体波动。', meta: '约50字', icon: 'saving' },
-    { id: 7, title: '认识通货膨胀', desc: '钱放着会贬值，物价逐年上涨。理财不是多赚钱，而是让资产跑赢通胀速度，保住购买力才是第一步。', meta: '约50字', icon: 'budget' },
-    { id: 8, title: '保险怎么买', desc: '先保障大人再保孩子，优先重疾与意外险，避免返本型，杠杆与保额比收益更重要，别本末倒置。', meta: '约50字', icon: 'list' },
-    { id: 9, title: '信用卡正确用法', desc: '善用免息期周转现金流，按时全额还款避利息，不分期、不套现、不逾期，让它成为工具而非负担。', meta: '约50字', icon: 'article2' },
-    { id: 10, title: '看懂收益率', desc: '年化、七日、复利别混用。高收益常伴高风险，先看风险等级再谈回报，别被漂亮数字冲昏头脑。', meta: '约50字', icon: 'fund' },
-    { id: 11, title: '攒钱小技巧', desc: '工资到账先转固定比例储蓄，设自动定投，剩下的再花，攒钱像还债一样优先，积少成多最踏实。', meta: '约50字', icon: 'saving' },
-    { id: 12, title: '退休养老规划', desc: '趁年轻定投养老目标基金或年金，时间越长复利越香，给未来的自己留一份保障，越早准备越轻松。', meta: '约50字', icon: 'clock' }
+    { id: 1, title: '记账的三个原则', desc: '记全每笔收支、做好分类、定期复盘。坚持一个月就能看清钱去哪儿了，找到可优化的消费盲区，让花销花得明白。', meta: '约50字', icon: 'article' },
+    { id: 2, title: '指数基金定投', desc: '每月固定日投固定金额，不择时、不停止。用最简单的策略平摊成本，分享市场长期增长，适合没时间盯盘的人。', meta: '约50字', icon: 'article2' },
+    { id: 3, title: '紧急备用金', desc: '先存够3到6个月生活费，放货币基金或活期。不追求高收益，只为应对失业生病等突发状况，让你心里有底。', meta: '约50字', icon: 'clock' },
+    { id: 4, title: '复利思维', desc: '越早开始理财，时间带来的回报越惊人。哪怕每月只投几百元，坚持二三十年，复利也能帮你攒成一笔可观资产。', meta: '约50字', icon: 'fund' },
+    { id: 5, title: '防冲动消费', desc: '下单前先等24小时，问自己真的需要吗。多数冲动经一夜冷静后会消失，省下的钱转成投资本金，长期更划算。', meta: '约50字', icon: 'stock' },
+    { id: 6, title: '资产配置入门', desc: '把资金分散到存款、基金、保险等不同类别，不把鸡蛋放一个篮子，降低单一风险，用组合平滑整体波动。', meta: '约50字', icon: 'saving' },
+    { id: 7, title: '认识通货膨胀', desc: '钱放着会贬值，物价逐年上涨。理财不只是多赚钱，更是让资产跑赢通胀速度，保住购买力才是第一步。', meta: '约50字', icon: 'budget' },
+    { id: 8, title: '保险怎么买', desc: '先保大人再保孩子，优先重疾与意外险，避免返本型。杠杆和保额比收益重要，别本末倒置花冤枉钱。', meta: '约50字', icon: 'list' },
+    { id: 9, title: '信用卡正确用法', desc: '善用免息期周转现金流，按时全额还款避利息。不分期不套现不逾期，让它成为工具而非负担。', meta: '约50字', icon: 'article2' },
+    { id: 10, title: '看懂收益率', desc: '年化、七日年化、复利别混用。高收益常伴高风险，先看风险等级再谈回报，别被漂亮数字冲昏头脑。', meta: '约50字', icon: 'fund' },
+    { id: 11, title: '攒钱小技巧', desc: '工资到账先转固定比例到储蓄账户，设自动定投，剩下的再花。攒钱像还债一样优先，积少成多最踏实。', meta: '约50字', icon: 'saving' },
+    { id: 12, title: '退休养老规划', desc: '趁年轻定投养老目标基金或年金险，时间越长复利越香。给未来的自己留一份保障，越早准备越轻松。', meta: '约50字', icon: 'clock' },
+    { id: 13, title: '50-30-20预算法', desc: '收入50%用于必需开支，30%用于改善生活，20%强制储蓄投资。按比例分配，花钱有计划存钱不痛苦。', meta: '约50字', icon: 'budget' },
+    { id: 14, title: '基金定投止盈法', desc: '设目标收益率如20%，达到后赎回或部分赎回，不让利润回吐。定投不止盈等于白忙，落袋为安才靠谱。', meta: '约50字', icon: 'fund' },
+    { id: 15, title: '记账APP用起来', desc: '下载记账APP，每笔支出随手记。一周看一次分类报表，找到花钱最多的类别，下月有针对性地控制。', meta: '约50字', icon: 'article' },
+    { id: 16, title: '减少订阅服务', desc: '列出所有视频会员音乐会员等订阅，取消三个月没用过的。每月省下几十到几百元，一年就是大几千。', meta: '约50字', icon: 'list' },
+    { id: 17, title: '工资到账先存钱', desc: '别等花完再存。工资一到账立刻转固定金额到单独储蓄账户，眼不见心不烦，强制储蓄比靠意志力管用。', meta: '约50字', icon: 'saving' },
+    { id: 18, title: '比价习惯养成', desc: '买大件前至少比三家，用比价插件看历史价格。别被促销噱头迷惑，等真正低价时再入手能省不少。', meta: '约50字', icon: 'article2' },
+    { id: 19, title: '债务雪球还款法', desc: '多笔债务先集中还金额最小的，还清一笔获得成就感再攻下一笔。心理正反馈比纯算利率更有效。', meta: '约50字', icon: 'stock' },
+    { id: 20, title: '每年财务体检', desc: '年底盘点收支储蓄投资收益保险覆盖。检查目标完成度，调整来年计划，理财是持续优化的过程。', meta: '约50字', icon: 'clock' }
   ]
 };
 
 function renderFinance() {
   if (financeView === 'favs') return renderFinanceFavs();
-  const f = FINANCE_DATA.featured;
   return `
     <div class="page" id="finance-page">
       ${renderHeader('理财知识', `
@@ -886,23 +937,10 @@ function renderFinance() {
         <button class="icon-btn" data-action="refresh">${icon('sync')}</button>
         <button class="icon-btn" data-action="settings">${icon('settings')}</button>
       `)}
-      <div class="featured-card">
-        <div class="tag">${f.tag}</div>
-        <div class="title" style="white-space:pre-line">${f.title}</div>
-        <div class="desc">${f.desc}</div>
-        <div class="meta-row">
-          <span class="meta">${f.meta}</span>
-          <div class="actions">
-            <button class="icon-btn small" data-read="featured" style="background:rgba(255,255,255,0.15);border:none;color:#fff">
-              ${isRead('featured') ? icon('checkFilled') : icon('circle')}
-            </button>
-          </div>
-        </div>
-      </div>
 
       <div class="article-section-header">
         <span class="article-section-title">理财知识点</span>
-        <span class="article-hint">共12个知识点 · 已读打勾</span>
+        <span class="article-hint">共20个知识点 · 已读打勾</span>
       </div>
 
       ${FINANCE_DATA.articles.map(a => `
@@ -1172,7 +1210,7 @@ function bindEvents() {
       return;
     }
 
-    const target = e.target.closest('[data-action], [data-nav], [data-water], [data-todo], [data-favorite], [data-delete-care], [data-record-care], [data-edit-care], [data-edit-cycle], [data-delete-cycle], [data-read], [data-finance-fav], [data-finance-unfav], [data-toggle], [data-delete-link], [data-open-link], [data-select-group], [data-delete-group], [data-copy-link], [data-select-link]');
+    const target = e.target.closest('[data-action], [data-nav], [data-water], [data-todo], [data-todo-select], [data-favorite], [data-delete-care], [data-record-care], [data-edit-care], [data-edit-cycle], [data-delete-cycle], [data-read], [data-finance-fav], [data-finance-unfav], [data-toggle], [data-delete-link], [data-open-link], [data-select-group], [data-delete-group], [data-copy-link], [data-select-link]');
     const action = target ? target.dataset.action : null;
 
     if (action === 'modal-submit') {
@@ -1274,6 +1312,15 @@ function bindEvents() {
     if (action === 'cancel-batch') { batchMode = false; selectedLinks.clear(); render(); }
     if (action === 'close-modal') closeModal();
     if (action === 'reset-water') resetWater();
+    if (action === 'clear-done-todos') clearDoneTodos();
+    if (action === 'todo-batch') { todoBatchMode = true; selectedTodos.clear(); render(); }
+    if (action === 'todo-batch-exit') { todoBatchMode = false; selectedTodos.clear(); render(); }
+    if (action === 'todo-batch-delete') {
+      if (selectedTodos.size === 0) return;
+      if (!confirm(`确定删除选中的 ${selectedTodos.size} 条待办？`)) return;
+      deleteSelectedTodos();
+    }
+    if (action === 'todo-select-all') selectAllTodos();
     if (action === 'add-todo') {
       modalForm('添加待办', [{ label: '待办内容', name: 'text', placeholder: '例如：阅读理财文章' }], '添加', r => { if (r.text) addTodo(r.text); });
     }
@@ -1366,6 +1413,7 @@ function bindEvents() {
     if (target.dataset.nav) navigate(target.dataset.nav);
     if (target.dataset.water) addWater(parseInt(target.dataset.water));
     if (target.dataset.todo) toggleTodo(parseInt(target.dataset.todo));
+    if (target.dataset.todoSelect) toggleTodoSelect(parseInt(target.dataset.todoSelect));
     if (target.dataset.favorite) alert(`打开：${target.dataset.favorite}`);
     if (target.dataset.deleteCare) deleteCareItem(parseInt(target.dataset.deleteCare));
     if (target.dataset.recordCare) recordCareItem(parseInt(target.dataset.recordCare));

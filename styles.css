@@ -255,6 +255,21 @@ html, body {
   border: 1px dashed var(--border);
 }
 
+.clear-done-btn {
+  height: 28px;
+  padding: 0 12px;
+  border-radius: 14px;
+  background: transparent;
+  color: var(--text-tertiary);
+  font-size: 12px;
+  border: 1px solid var(--border);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  white-space: nowrap;
+}
+.clear-done-btn:active { opacity: 0.6; }
+
 /* Water */
 .water-ring {
   width: 200px;
@@ -422,6 +437,30 @@ html, body {
 .todo-text {
   flex: 1;
   font-size: 15px;
+}
+
+.todo-item.batch-selected {
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+  border-radius: var(--radius-sm);
+  padding-left: 8px;
+  padding-right: 8px;
+}
+
+.todo-batch-bar {
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: calc(50px + var(--safe-bottom));
+  width: 100%;
+  max-width: 430px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 20px;
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+  z-index: 150;
+  box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.06);
 }
 
 .todo-text.checked {
